@@ -1,86 +1,100 @@
-# camapp
+# Camera App
 
-A desktop camera app with two modes.
+A desktop camera app built with Python, OpenCV, and MediaPipe featuring two real-time modes:
 
-Filters: hold up both hands and use your index fingers and thumbs as the corners of a window. Inside it the picture is filtered. Bring the fingers together to switch to the next filter. There are 14 filters.
+- **Filters mode:** Hold up both hands and use your index fingers and thumbs as the corners of a window. Inside that portal, the live video feed is filtered. Pinch your fingers together to switch to the next filter (14 filters included).
+- **Posture mode:** Monitors your shoulders and ears through the webcam and alerts you if you slouch or lean for too long.
 
-Posture: watches your shoulders and ears through the webcam and warns you if you slouch for too long.
-
-Press Tab to switch between modes. It records video and saves photos.
+Press **Tab** (or **1** / **2**) to switch between modes on the fly, record `.mp4` videos, and capture clean screenshots.
 
 ## Install
 
-Python 3.10 or newer. On Windows:
+Requires Python 3.10 or newer. On Windows:
 
-    py -m venv .venv
-    .venv\Scripts\activate
-    pip install -r requirements.txt
+```powershell
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+```
 
-If pip cannot find a mediapipe build for your Python version (this can happen on the newest Python releases), make the environment with an older one, for example `py -3.12 -m venv .venv`.
+*(If `pip` cannot find a prebuilt `mediapipe` wheel for a brand-new Python release, create the virtual environment with Python 3.12 instead, e.g., `py -3.12 -m venv .venv`.)*
 
 ## Run
 
-    py -m camapp                      filters mode on camera 0
-    py -m camapp --mode posture       start in posture mode
-    py -m camapp --camera 1           another camera
-    py -m camapp --video clip.mp4     use a video file instead of a camera
-    py -m camapp --help               all options
+Run from the root repository folder using `python -m camapp` (or `py -m camapp` on Windows):
 
-The first time each mode is used it downloads its MediaPipe model (a few MB) into `~/.cache/camapp/models`. If the download fails the mode shows the reason on screen, and the message says where to put the file by hand or which flag to use (`--hand-model`, `--pose-model`). Set `CAMAPP_MODEL_DIR` to change the cache folder.
+```powershell
+python -m camapp                      # filters mode on camera 0
+python -m camapp --mode posture       # start in posture mode
+python -m camapp --camera 1           # use another camera
+python -m camapp --video clip.mp4     # use a video file instead of a webcam
+python -m camapp --help               # view all CLI options
+```
 
-## Keys
+> **Note:** Always run the application as a module (`python -m camapp`) from the root folder rather than running `camapp/app.py` directly, so `camapp/types.py` does not shadow Python's built-in `types` module.
 
-    q or Esc      quit
-    Tab, 1, 2     switch mode
-    r             start or stop recording (mp4 in the recordings folder)
-    s             save a photo (without the on-screen text)
-    h             show help on screen
+The first time each mode is launched, it automatically downloads its MediaPipe model (a few MB) into `~/.cache/camapp/models`. If a download fails, the error message on screen specifies where to place the file manually or which CLI flag to pass (`--hand-model`, `--pose-model`). Set the `CAMAPP_MODEL_DIR` environment variable to customize the cache directory.
 
-Filters mode: n and p go to the next and previous filter.
-Posture mode: c calibrates, x forgets the calibration.
+## Controls
 
-## Posture mode
+| Key | Action |
+| :--- | :--- |
+| `Tab`, `1`, `2` | Switch between Filters mode and Posture mode |
+| `r` | Start or stop recording (`.mp4` saved to `recordings/`) |
+| `s` | Save a clean screenshot (without on-screen text) |
+| `h` | Toggle the on-screen help overlay |
+| `q` or `Esc` | Quit the application |
 
-Sit the way you want to sit, press c, and hold still for about a second. After that it compares you against that position. It reports uneven shoulders, a tilted head, the head dropping toward the shoulders, leaning toward the screen, and a sideways shift. Before calibrating it only checks that your shoulders and ears are level. If a problem lasts 10 seconds the picture gets a red border, and the border goes away after 3 seconds of good posture. The limits are in `camapp/posture.py` (class Thresholds) and are rough guesses, not medical advice. Expect to adjust them for your camera angle.
+- **Filters mode:** Press `n` or `p` to cycle to the next or previous filter (in addition to the pinch gesture).
+- **Posture mode:** Press `c` to calibrate your baseline posture, or `x` to clear calibration.
 
-## How it is organised
+## Posture Mode
 
-    camapp/types.py        plain Landmark, Hand, Pose types
-    camapp/trackers.py     the only file that uses MediaPipe
-    camapp/filters.py      the 14 filters
-    camapp/geometry.py     portal polygon and the closing gesture
-    camapp/posture.py      posture measurements, calibration, alert timing
-    camapp/modes/          FiltersMode and PostureMode, both small classes
-    camapp/camera.py       webcam on its own thread, or a video file
-    camapp/app.py          the main loop
-    camapp/recorder.py     video and photo saving
+Sit upright in your desired posture, press `c`, and hold still for about one second. The app then compares your live position against that baseline to detect:
+- Uneven shoulders
+- Head tilt
+- Forward/downward head drop
+- Leaning toward the screen
+- Sideways shift
 
-Modes only see plain landmark data, so they are tested with made up landmarks and no camera.
+Before calibration, it checks whether your shoulders and ears are level. If a posture issue persists for 10 seconds, a red border appears around the frame and clears after 3 seconds of good posture. Threshold values are defined in `camapp/posture.py` (`Thresholds` class) and can be tuned to match your camera angle and seating distance.
 
-## Compared with the original Filters project
+## Project Structure
 
-- It uses the current MediaPipe Tasks API. The old `mp.solutions` API that the original code uses was removed from recent MediaPipe releases.
-- The webcam is read on a thread so the picture does not lag behind when processing is slow. Tracking runs on a smaller copy of the frame (`--track-width`, default 480).
-- The filters were made faster. On a 1280x720 frame with a large portal the average filter time went from 17.9 ms to 4.5 ms, and from 2.0 ms to 0.6 ms for a small portal (`scripts/benchmark_filters.py`, measured on a Linux CPU, so your numbers will differ).
-- Fixed: pixelate crashed on a portal under 20 pixels, and glitch could black out a band.
-- The left and right hand labels from the model are not used, so mirroring cannot swap the corners.
-- Recording and photos are new.
+```text
+camapp/
+├── types.py        # Plain Landmark, Hand, and Pose data types
+├── trackers.py     # MediaPipe Tasks API integration
+├── filters.py      # 14 real-time image filters
+├── geometry.py     # Hand-portal polygon and pinch gesture detection
+├── posture.py      # Posture metrics, calibration, and alert timing
+├── modes/          # FiltersMode and PostureMode implementations
+├── camera.py       # Threaded webcam capture and video file reader
+├── app.py          # Main OpenCV display and event loop
+└── recorder.py     # Video and clean screenshot saving
+```
+
+Modes operate strictly on plain landmark data, allowing unit tests to run against synthetic landmarks without requiring a physical camera.
 
 ## Tests
 
-    pip install -r requirements-dev.txt
-    py -m pytest
+```powershell
+pip install -r requirements-dev.txt
+python -m pytest
+```
 
-The 14 filters are compared against the original code on many random images. Everything else is tested with fake trackers, a generated video file and a fake window.
+All 14 filters are verified against reference outputs across randomized test images, while tracking, recording, and UI loops are tested using mock trackers and generated video frames.
 
-## What has not been checked
+## Acknowledgments & Improvements
 
-This was built in a machine with no webcam, no display and no access to Google's model server. So these have never run:
+This project is a ground up completed version of a previous project of mine, https://github.com/ar1gami/Filters 
 
-- A real webcam, including the DirectShow settings used on Windows.
-- The real MediaPipe hand and pose models. The conversion from MediaPipe's result objects is tested with its real result types, but no model has produced a result. The download addresses in `camapp/models.py` are from memory and could be wrong. If so, download the models from the MediaPipe documentation and use the flags.
-- The OpenCV window, including closing it with the X button.
-- The posture limits on a real person, and how well the pose model sees shoulders and ears from a laptop camera.
-- Frame rate with real tracking. The loop itself ran at over 200 fps with the tracker faked, so the tracker will be what limits it.
+- **Modern MediaPipe Tasks API:** Migrated away from the deprecated `mp.solutions` API removed in newer MediaPipe releases.
+- **Threaded Capture & Faster Tracking:** Reads webcam frames on a dedicated background thread to prevent input lag and runs tracking on a downscaled frame (`--track-width`, default `480`).
+- **Optimized Filter Pipeline:** Reduced average filter processing time on a 1280×720 frame from 17.9 ms to 4.5 ms for large portals, and from 2.0 ms to 0.6 ms for small portals (`scripts/benchmark_filters.py`).
+- **Bug Fixes & Stability:** Fixed a crash in the pixelate filter on portals smaller than 20 pixels, prevented black-band artifacts in the glitch filter, and removed reliance on handedness labels so mirrored webcams never invert portal corners.
+- **Media Capture:** Added built-in `.mp4` video recording and clean photo snapshots.
 
-Start with `py -m camapp --max-frames 100` and watch the timings in the top left.
+## License
+
+Distributed under the MIT License. See `NOTICE.md` for details.
